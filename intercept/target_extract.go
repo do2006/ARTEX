@@ -37,7 +37,7 @@ var noTargetTools = toolSet(
 	"list_task_worker_traces", "search_task_worker_traces", "get_task_node_detail", "dispatch_specialist",
 	"update_finding_report", "get_finding_traffic", "bind_finding_traffic",
 	"get_finding_retest_context", "record_finding_retest_result",
-	"delete_assets_by_host", "create_skill", "update_skill_file",
+	"delete_assets_by_host", "runtime_integrations_inventory", "create_skill", "update_skill_file",
 	// the operator runs the command, not the platform
 	"ask_operator",
 	// recorded traffic
