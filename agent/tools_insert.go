@@ -711,7 +711,7 @@ func splitLines(s string) []string {
 // WorkerTools returns the tool set for a work agent.
 func (t *ToolSet) WorkerTools() []actool.CoreTool {
 	return []actool.CoreTool{
-		t.runtimeToolInventory(), t.engagementArtifacts(), t.endpointTelemetryAssessment(),
+		t.runtimeToolInventory(), t.engagementArtifacts(), t.endpointTelemetryAssessment(), t.telemetryCanary(),
 		// list_findings stays: check the task's confirmed findings before reporting, to
 		// avoid reporting the same finding twice.
 		t.listFindings(),

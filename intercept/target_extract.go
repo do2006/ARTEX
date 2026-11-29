@@ -30,11 +30,11 @@ var noTargetTools = toolSet(
 	"list_untested_assets", "list_companies", "report_finding", "record_fact",
 	"save_task_credential", "list_task_credentials", "ingest_bbot", "ingest_scan_output", "record_coverage",
 	// taxonomy lookup: the input is an id or a keyword, never a connection
-	"knowledge_lookup", "runtime_tool_inventory", "engagement_artifacts", "endpoint_telemetry_assessment",
+	"knowledge_lookup", "runtime_tool_inventory", "engagement_artifacts", "endpoint_telemetry_assessment", "endpoint_telemetry_canary",
 	// cross-task orchestration, findings and retests (server)
 	"list_tasks", "list_llm_profiles", "spawn_task", "pause_task", "get_task_graph",
 	"list_task_findings", "add_task_hint", "get_task_worker_trace",
-	"list_task_worker_traces", "search_task_worker_traces", "get_task_node_detail",
+	"list_task_worker_traces", "search_task_worker_traces", "get_task_node_detail", "dispatch_specialist",
 	"update_finding_report", "get_finding_traffic", "bind_finding_traffic",
 	"get_finding_retest_context", "record_finding_retest_result",
 	"delete_assets_by_host", "create_skill", "update_skill_file",
