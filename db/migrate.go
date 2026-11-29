@@ -55,6 +55,37 @@ type migration struct {
 	checksum string // hex SHA-256 of the file content
 }
 
+// legacyMigrationChecksums preserves the exact historical fingerprints recorded
+// by the deployed Nightfall database on 2026-11-24. Only these known fingerprints
+// for already-applied versions 0001-0012 are accepted; all other checksum drift
+// remains a hard error. Historical checksums are not rewritten in the database.
+var legacyMigrationChecksums = map[int]string{
+	1:  "202d1b5f84f8091f5e676526b15fb66c888f39f73ddab60f46c251f19e19aa1e",
+	2:  "3b3aece1c4c80bceef74d15652e1c97c972275d7c738a41938945f00588c8d39",
+	3:  "318e3e91b55552ed3322cb7fdb515133dc279d6fd76e5d94498bf56de1692331",
+	4:  "1f27b2411ebb064b7b7cd4d0d8fdfc2021ad74082019e6c72e772f706a00d028",
+	5:  "db906aa09a94031325b75361342c6683c8c163b43f4a737f902887b667ee82ca",
+	6:  "a320b7788c22a8acb8493885a69c06101b826649c5ad1bcce4f1fbda58283687",
+	7:  "f224b62872f88e0182edb8153051b6016dec82492cc17bda229d768450724686",
+	8:  "16002a8c0118e9c72c3b977107cfc3b95f996d874c90edf6cec595397163c43a",
+	9:  "9a592562578d369dfdf2ef9bcc8567f05b60b3c13999bf844b95d9700b287d56",
+	10: "46c6a9de2cc2cb1b78d280550db1c9de796bbb91ed1e088a9030b2ce576f09e0",
+	11: "821126bbd4ff5f370cc49dcd5be0d5f2ce410dc895faa947e6ef2866c5b70ab4",
+	12: "e753e34ea7c9fd6f8e62ca0f4d1b6c358b8768f994aa8cda14448009fa5bace3",
+}
+
+func isLegacyMigrationChecksum(version int, name, checksum string) bool {
+	if version < 1 || version > 12 {
+		return false
+	}
+	prefix := fmt.Sprintf("%04d_", version)
+	if len(name) < len(prefix) || name[:len(prefix)] != prefix {
+		return false
+	}
+	legacy, ok := legacyMigrationChecksums[version]
+	return ok && checksum == legacy
+}
+
 // loadMigrations reads every *.sql file at the root of fsys, sorted by version.
 // A .sql file that does not follow NNNN_slug.sql, or a duplicated version, is
 // an error so a typo cannot silently skip a migration.
@@ -148,7 +179,7 @@ func applyMigrations(ctx context.Context, conn *sql.Conn, fsys fs.FS) error {
 		if r.name != m.name {
 			return fmt.Errorf("migration %04d: database records file %s but this binary has %s", v, r.name, m.name)
 		}
-		if r.checksum != m.checksum {
+		if r.checksum != m.checksum && !isLegacyMigrationChecksum(v, r.name, r.checksum) {
 			return fmt.Errorf("migration %04d (%s): checksum changed since it was applied (database %s, file %s); published migrations must not be edited", v, m.name, r.checksum, m.checksum)
 		}
 	}

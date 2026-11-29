@@ -45,7 +45,7 @@ func scratchDSN(t *testing.T, suffix string) string {
 	t.Helper()
 	u, err := url.Parse(testDSN(t))
 	if err != nil || strings.Trim(u.Path, "/") == "" {
-		t.Skipf("DSN has no database name — skipping")
+		t.Skipf("DSN has no database name; skipping")
 	}
 	name := strings.TrimPrefix(u.Path, "/") + "_mig_" + suffix
 	admin := *u
@@ -512,5 +512,29 @@ func TestLessonWithdrawnMigrationKeepsExistingEvidence(t *testing.T) {
 		if !after[i].appliedAt.Equal(before[i].appliedAt) || after[i].checksum != before[i].checksum {
 			t.Errorf("second Open changed migration %04d: before %+v, after %+v", before[i].version, before[i], after[i])
 		}
+	}
+}
+
+func TestLegacyMigrationChecksumAllowlistIsExact(t *testing.T) {
+	known := legacyMigrationChecksums[1]
+	cases := []struct {
+		name     string
+		version  int
+		file     string
+		checksum string
+		want     bool
+	}{
+		{"known deployed checksum", 1, "0001_llm_records.sql", known, true},
+		{"unknown checksum", 1, "0001_llm_records.sql", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", false},
+		{"wrong migration version", 2, "0002_llm_usage.sql", known, false},
+		{"wrong migration name", 1, "0002_llm_usage.sql", known, false},
+		{"future migration never allowlisted", 13, "0013_lesson_evidence_history.sql", known, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := isLegacyMigrationChecksum(tc.version, tc.file, tc.checksum); got != tc.want {
+				t.Fatalf("isLegacyMigrationChecksum(%d, %q, %q) = %v, want %v", tc.version, tc.file, tc.checksum, got, tc.want)
+			}
+		})
 	}
 }
