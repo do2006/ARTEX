@@ -66,74 +66,83 @@ func (t *ToolSet) engagementArtifacts() actool.CoreTool {
 			if strings.TrimSpace(t.workBase) == "" || tc == nil || strings.TrimSpace(tc.WorkingDir) == "" {
 				return actool.Errorf("engagement_artifacts requires the run's configured data directory and working directory"), nil
 			}
-			var w *workRoot
-			var openErr error
-			idErr := RunAsFileToolIdentity(func() { w, openErr = openWorkRoot(t.workBase, tc.WorkingDir) })
+			var result actool.Result
+			var operationErr error
+			idErr := RunAsFileToolIdentity(func() {
+				w, err := openWorkRoot(t.workBase, tc.WorkingDir)
+				if err != nil {
+					operationErr = err
+					return
+				}
+				defer w.Close()
+				result, operationErr = t.runEngagementArtifactAction(w, a.Action, a.Path, a.Kind, a.Detail)
+			})
 			if idErr != nil {
-				return actool.Errorf("open run workspace: " + idErr.Error()), nil
+				return actool.Errorf("file-tool identity: " + idErr.Error()), nil
 			}
-			if openErr != nil {
-				return actool.Errorf("open run workspace: " + openErr.Error()), nil
+			if operationErr != nil {
+				return actool.Errorf("engagement artifact operation: " + operationErr.Error()), nil
 			}
-			defer w.Close()
-
-			if a.Action == "list" {
-				records, err := readEngagementArtifactRecords(w)
-				if err != nil {
-					return actool.Errorf("read artifact manifest: " + err.Error()), nil
-				}
-				return jsonResult(map[string]any{"task_id": t.taskID, "manifest": engagementArtifactManifest, "records": records})
-			}
-			rel, err := w.rel(a.Path)
-			if err != nil || rel == "." || filepath.ToSlash(rel) == engagementArtifactManifest {
-				return actool.Errorf("path must name a file inside the run working directory and cannot be the audit manifest"), nil
-			}
-			if a.Action == "register" {
-				sha, err := hashRegularArtifact(w, rel)
-				if err != nil {
-					return actool.Errorf("register artifact: " + err.Error()), nil
-				}
-				rec := engagementArtifactRecord{TaskID: t.taskID, Path: filepath.ToSlash(rel), SHA256: sha, Kind: strings.TrimSpace(a.Kind), Action: "registered", Timestamp: time.Now().UTC(), Detail: a.Detail}
-				if err := appendEngagementArtifactRecord(w, rec); err != nil {
-					return actool.Errorf("write audit record: " + err.Error()), nil
-				}
-				return jsonResult(map[string]any{"registered": true, "path": rec.Path, "sha256": sha, "task_id": t.taskID})
-			}
-
-			records, err := readEngagementArtifactRecords(w)
-			if err != nil {
-				return actool.Errorf("read artifact manifest: " + err.Error()), nil
-			}
-			var registered *engagementArtifactRecord
-			for i := range records {
-				r := &records[i]
-				if r.Path == filepath.ToSlash(rel) && r.Action == "registered" {
-					registered = r
-				}
-				if r.Path == filepath.ToSlash(rel) && r.Action == "cleaned" {
-					registered = nil
-				}
-			}
-			if registered == nil {
-				return actool.Errorf("cleanup refused: no active registration exists for this path"), nil
-			}
-			current, err := hashRegularArtifact(w, rel)
-			if err != nil {
-				return actool.Errorf("cleanup refused: " + err.Error()), nil
-			}
-			if current != registered.SHA256 {
-				return actool.Errorf("cleanup refused: file contents changed since registration; preserve and review it rather than deleting an unverified file"), nil
-			}
-			if err := w.Remove(rel); err != nil {
-				return actool.Errorf("remove registered artifact: " + err.Error()), nil
-			}
-			rec := engagementArtifactRecord{TaskID: t.taskID, Path: filepath.ToSlash(rel), SHA256: current, Kind: registered.Kind, Action: "cleaned", Timestamp: time.Now().UTC(), Detail: a.Detail}
-			if err := appendEngagementArtifactRecord(w, rec); err != nil {
-				return actool.Errorf("artifact removed, but audit append failed: " + err.Error()), nil
-			}
-			return jsonResult(map[string]any{"cleaned": true, "path": rec.Path, "sha256": current, "audit_manifest_preserved": true})
+			return result, nil
 		},
 	})
+}
+
+func (t *ToolSet) runEngagementArtifactAction(w *workRoot, action, path, kind, detail string) (actool.Result, error) {
+	if action == "list" {
+		records, err := readEngagementArtifactRecords(w)
+		if err != nil {
+			return actool.Errorf("read artifact manifest: " + err.Error()), nil
+		}
+		return jsonResult(map[string]any{"task_id": t.taskID, "manifest": engagementArtifactManifest, "records": records})
+	}
+	rel, err := w.rel(path)
+	if err != nil || rel == "." || filepath.ToSlash(rel) == engagementArtifactManifest {
+		return actool.Errorf("path must name a file inside the run working directory and cannot be the audit manifest"), nil
+	}
+	if action == "register" {
+		sha, err := hashRegularArtifact(w, rel)
+		if err != nil {
+			return actool.Errorf("register artifact: " + err.Error()), nil
+		}
+		rec := engagementArtifactRecord{TaskID: t.taskID, Path: filepath.ToSlash(rel), SHA256: sha, Kind: strings.TrimSpace(kind), Action: "registered", Timestamp: time.Now().UTC(), Detail: detail}
+		if err := appendEngagementArtifactRecord(w, rec); err != nil {
+			return actool.Errorf("write audit record: " + err.Error()), nil
+		}
+		return jsonResult(map[string]any{"registered": true, "path": rec.Path, "sha256": sha, "task_id": t.taskID})
+	}
+	records, err := readEngagementArtifactRecords(w)
+	if err != nil {
+		return actool.Errorf("read artifact manifest: " + err.Error()), nil
+	}
+	var registered *engagementArtifactRecord
+	for i := range records {
+		r := &records[i]
+		if r.Path == filepath.ToSlash(rel) && r.Action == "registered" {
+			registered = r
+		}
+		if r.Path == filepath.ToSlash(rel) && r.Action == "cleaned" {
+			registered = nil
+		}
+	}
+	if registered == nil {
+		return actool.Errorf("cleanup refused: no active registration exists for this path"), nil
+	}
+	current, err := hashRegularArtifact(w, rel)
+	if err != nil {
+		return actool.Errorf("cleanup refused: " + err.Error()), nil
+	}
+	if current != registered.SHA256 {
+		return actool.Errorf("cleanup refused: file contents changed since registration; preserve and review it rather than deleting an unverified file"), nil
+	}
+	if err := w.Remove(rel); err != nil {
+		return actool.Errorf("remove registered artifact: " + err.Error()), nil
+	}
+	rec := engagementArtifactRecord{TaskID: t.taskID, Path: filepath.ToSlash(rel), SHA256: current, Kind: registered.Kind, Action: "cleaned", Timestamp: time.Now().UTC(), Detail: detail}
+	if err := appendEngagementArtifactRecord(w, rec); err != nil {
+		return actool.Errorf("artifact removed, but audit append failed: " + err.Error()), nil
+	}
+	return jsonResult(map[string]any{"cleaned": true, "path": rec.Path, "sha256": current, "audit_manifest_preserved": true})
 }
 
 func hashRegularArtifact(w *workRoot, rel string) (string, error) {
